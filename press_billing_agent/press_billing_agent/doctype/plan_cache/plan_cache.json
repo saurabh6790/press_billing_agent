@@ -1,0 +1,90 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "prompt",
+ "creation": "2026-06-02 00:00:00.000000",
+ "description": "Plans pushed from Central; read-only locally. Carries a display price only (no computation).",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "title",
+  "currency",
+  "unit_price",
+  "billing_interval",
+  "column_break_main",
+  "pushed_at",
+  "section_break_resources",
+  "resources_json"
+ ],
+ "fields": [
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Title",
+   "read_only": 1
+  },
+  {
+   "fieldname": "currency",
+   "fieldtype": "Data",
+   "label": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "unit_price",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Unit Price",
+   "description": "Display only",
+   "read_only": 1
+  },
+  {
+   "fieldname": "billing_interval",
+   "fieldtype": "Select",
+   "label": "Billing Interval",
+   "options": "hourly\ndaily\nmonthly\nannual",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_main",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "pushed_at",
+   "fieldtype": "Datetime",
+   "in_list_view": 1,
+   "label": "Pushed At",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_break_resources",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "resources_json",
+   "fieldtype": "Long Text",
+   "label": "Resources JSON",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-06-02 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Press Billing Agent",
+ "name": "Plan Cache",
+ "naming_rule": "Set by user",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "export": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

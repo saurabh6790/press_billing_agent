@@ -10,8 +10,8 @@ from press_billing_agent.tests.test_sync import SAMPLE_PLAN
 
 class TestPlanCacheReadOnlyLocally(IntegrationTestCase):
 	def setUp(self):
-		if frappe.db.exists("Plan Cache", "plan-2vcpu"):
-			frappe.delete_doc("Plan Cache", "plan-2vcpu", force=True)
+		if frappe.db.exists("Plan Cache", "bundle-2vcpu"):
+			frappe.delete_doc("Plan Cache", "bundle-2vcpu", force=True)
 
 		self.local_user = "plancache_local@example.com"
 		if not frappe.db.exists("User", self.local_user):
@@ -31,7 +31,7 @@ class TestPlanCacheReadOnlyLocally(IntegrationTestCase):
 	def test_central_push_writes_but_local_user_cannot(self):
 		# Central's push populates the cache (ignore_permissions).
 		receive_plans(plans=[SAMPLE_PLAN])
-		self.assertTrue(frappe.db.exists("Plan Cache", "plan-2vcpu"))
+		self.assertTrue(frappe.db.exists("Plan Cache", "bundle-2vcpu"))
 
 		# A local desk user (even System Manager) cannot create or edit it.
 		frappe.set_user(self.local_user)

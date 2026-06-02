@@ -3,19 +3,19 @@
  "allow_rename": 0,
  "autoname": "prompt",
  "creation": "2026-06-02 00:00:00.000000",
- "description": "Plans pushed from Central; read-only locally. Carries a display price only (no computation).",
+ "description": "Bundles pushed from Central; read-only locally. Carries display rates only (no computation).",
  "doctype": "DocType",
  "editable_grid": 1,
  "engine": "InnoDB",
  "field_order": [
   "title",
-  "currency",
-  "unit_price",
-  "billing_interval",
+  "billing_cycle",
   "column_break_main",
   "pushed_at",
-  "section_break_resources",
-  "resources_json"
+  "section_break_rates",
+  "rates_json",
+  "section_break_includes",
+  "includes_json"
  ],
  "fields": [
   {
@@ -26,24 +26,10 @@
    "read_only": 1
   },
   {
-   "fieldname": "currency",
+   "fieldname": "billing_cycle",
    "fieldtype": "Data",
-   "label": "Currency",
-   "read_only": 1
-  },
-  {
-   "fieldname": "unit_price",
-   "fieldtype": "Currency",
    "in_list_view": 1,
-   "label": "Unit Price",
-   "description": "Display only",
-   "read_only": 1
-  },
-  {
-   "fieldname": "billing_interval",
-   "fieldtype": "Select",
-   "label": "Billing Interval",
-   "options": "hourly\ndaily\nmonthly\nannual",
+   "label": "Billing Cycle",
    "read_only": 1
   },
   {
@@ -58,13 +44,27 @@
    "read_only": 1
   },
   {
-   "fieldname": "section_break_resources",
-   "fieldtype": "Section Break"
+   "fieldname": "section_break_rates",
+   "fieldtype": "Section Break",
+   "label": "Rates"
   },
   {
-   "fieldname": "resources_json",
+   "fieldname": "rates_json",
    "fieldtype": "Long Text",
-   "label": "Resources JSON",
+   "label": "Rates JSON",
+   "description": "Full rate set: list of {cluster, currency, rate}",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_break_includes",
+   "fieldtype": "Section Break",
+   "label": "Includes"
+  },
+  {
+   "fieldname": "includes_json",
+   "fieldtype": "Long Text",
+   "label": "Includes JSON",
+   "description": "Composition: resource_type, quantity, unit (spec only)",
    "read_only": 1
   }
  ],

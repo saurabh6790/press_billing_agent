@@ -27,10 +27,9 @@ def receive_plans(plans) -> dict:
 		name = plan["plan"]
 		values = {
 			"title": plan.get("title"),
-			"currency": plan.get("currency"),
-			"unit_price": plan.get("display_price"),
-			"billing_interval": plan.get("billing_cycle"),
-			"resources_json": json.dumps(plan.get("resources", [])),
+			"billing_cycle": plan.get("billing_cycle"),
+			"rates_json": json.dumps(plan.get("rates", [])),
+			"includes_json": json.dumps(plan.get("includes", [])),
 			"pushed_at": frappe.utils.now_datetime(),
 		}
 

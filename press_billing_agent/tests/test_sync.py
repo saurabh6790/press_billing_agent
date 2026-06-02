@@ -9,46 +9,45 @@ from frappe.tests import IntegrationTestCase
 from press_billing_agent.sync import receive_plans
 
 SAMPLE_PLAN = {
-	"plan": "plan-2vcpu",
+	"plan": "bundle-2vcpu",
 	"title": "2 vCPU",
-	"plan_type": "base",
 	"billing_cycle": "monthly",
-	"currency": "USD",
 	"is_active": 1,
-	"display_price": 40,
-	"resources": [
-		{
-			"resource_type": "compute",
-			"unit": "vCPU",
-			"quantity_included": 2,
-			"price_per_unit": 10,
-			"metered_rate": 0,
-			"billing_interval": "monthly",
-			"billing_type": "fixed",
-		}
+	"rates": [
+		{"cluster": None, "currency": "USD", "rate": 40},
+		{"cluster": None, "currency": "INR", "rate": 3200},
+	],
+	"includes": [
+		{"resource_type": "compute", "quantity": 2, "unit": "vCPU"},
+		{"resource_type": "memory", "quantity": 4, "unit": "GB"},
+		{"resource_type": "disk", "quantity": 80, "unit": "GB"},
 	],
 }
 
 
 class TestReceivePlans(IntegrationTestCase):
 	def setUp(self):
-		if frappe.db.exists("Plan Cache", "plan-2vcpu"):
-			frappe.delete_doc("Plan Cache", "plan-2vcpu", force=True)
+		if frappe.db.exists("Plan Cache", "bundle-2vcpu"):
+			frappe.delete_doc("Plan Cache", "bundle-2vcpu", force=True)
 
-	def test_creates_plan_cache_row_with_display_price(self):
+	def test_creates_plan_cache_row_with_rates_and_includes(self):
 		receive_plans(plans=[SAMPLE_PLAN])
 
-		cache = frappe.get_doc("Plan Cache", "plan-2vcpu")
+		cache = frappe.get_doc("Plan Cache", "bundle-2vcpu")
 		self.assertEqual(cache.title, "2 vCPU")
-		self.assertEqual(cache.currency, "USD")
-		self.assertEqual(cache.unit_price, 40)
-		self.assertEqual(cache.billing_interval, "monthly")
+		self.assertEqual(cache.billing_cycle, "monthly")
 		self.assertTrue(cache.pushed_at)
-		self.assertEqual(json.loads(cache.resources_json)[0]["resource_type"], "compute")
+
+		rates = {r["currency"]: r["rate"] for r in json.loads(cache.rates_json)}
+		self.assertEqual(rates["USD"], 40)
+		self.assertEqual(rates["INR"], 3200)
+		self.assertEqual(json.loads(cache.includes_json)[0]["resource_type"], "compute")
 
 	def test_repush_updates_same_row_without_duplicating(self):
 		receive_plans(plans=[SAMPLE_PLAN])
-		receive_plans(plans=[{**SAMPLE_PLAN, "display_price": 50}])
+		bumped = {**SAMPLE_PLAN, "rates": [{"cluster": None, "currency": "USD", "rate": 50}]}
+		receive_plans(plans=[bumped])
 
-		self.assertEqual(frappe.db.count("Plan Cache", {"name": "plan-2vcpu"}), 1)
-		self.assertEqual(frappe.db.get_value("Plan Cache", "plan-2vcpu", "unit_price"), 50)
+		self.assertEqual(frappe.db.count("Plan Cache", {"name": "bundle-2vcpu"}), 1)
+		rates = json.loads(frappe.db.get_value("Plan Cache", "bundle-2vcpu", "rates_json"))
+		self.assertEqual(rates[0]["rate"], 50)

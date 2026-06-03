@@ -1,13 +1,15 @@
 # Copyright (c) 2026, Frappe and contributors
 # For license information, please see license.txt
-"""Agent demo seed — the cluster-side records behind the Central scenarios.
+"""Agent demo seed — the cluster-side mirror of the Central demo (#demo).
 
     bench --site agent.local execute press_billing_agent.demo.seed
 
-Builds: a Plan Cache (pushed catalog), an immutable Plan Subscription Log with
-multi-segment history (subscribed → changed → cancelled, some unsynced), Usage
-Meters (a counter and a gauge running total), cached Entitlement Tokens (active /
-suspended / expired), and a few Sync Logs. Idempotent.
+For every Central team this builds the records an Agent actually owns: the pushed
+Plan Cache (multi-region catalog), an immutable Plan Subscription Log per
+resource (with one synced + a couple unsynced), Usage Meters (transfer counters
+feeding the metered overage), cached Entitlement Tokens (active / suspended /
+expired), and a handful of Sync Logs. Mirrors press_billing.demo_scenarios.
+Idempotent.
 """
 
 import json
@@ -17,8 +19,27 @@ import frappe
 from press_billing_agent import events, metering
 from press_billing_agent.sync import receive_plans
 
-CLUSTER = "ap-south-1"
-PLAN = "bundle-2vcpu"
+# (slug, title, vcpu, transfer_gb, inr_rate)
+PLANS = [
+	("plan-1vcpu", "Starter · 1 vCPU / 2 GB", 1, 100, 1500),
+	("plan-2vcpu", "Basic · 2 vCPU / 4 GB", 2, 200, 3000),
+	("plan-4vcpu", "Standard · 4 vCPU / 8 GB", 4, 400, 6000),
+	("plan-8vcpu", "Pro · 8 vCPU / 16 GB", 8, 800, 12000),
+	("plan-16vcpu", "Enterprise · 16 vCPU / 32 GB", 16, 1600, 24000),
+]
+
+# Mirror of the Central teams the Agent meters (team, cluster, plan, rate, currency, transfer_gb).
+RESOURCES = [
+	("acme-corp", "in-mumbai", "plan-8vcpu", 9360, "INR", 800),    # grandfathered rate
+	("globex", "eu-frankfurt", "plan-16vcpu", 333.33, "EUR", 1600),
+	("initech", "me-dubai", "plan-4vcpu", 83.13, "USD", 400),
+	("umbrella", "eu-frankfurt", "plan-4vcpu", 7500, "INR", 400),  # INR → EU
+	("wayne-ent", "me-dubai", "plan-2vcpu", 3450, "INR", 200),     # INR → ME
+	("stark-ind", "in-mumbai", "plan-2vcpu", 3000, "INR", 200),
+	("cyberdyne", "eu-frankfurt", "plan-2vcpu", 41.67, "EUR", 200),
+	("hooli", "in-mumbai", "plan-1vcpu", 1500, "INR", 100),
+	("soylent", "me-dubai", "plan-2vcpu", 41.57, "USD", 200),
+]
 
 
 def seed() -> dict:
@@ -40,56 +61,52 @@ def seed() -> dict:
 
 def _plan_cache():
 	receive_plans(plans=[
-		{"plan": PLAN, "title": "2 vCPU Bundle", "billing_cycle": "monthly",
-		 "rates": [{"cluster": None, "currency": "USD", "rate": 40}, {"cluster": None, "currency": "INR", "rate": 3200}],
-		 "includes": [{"resource_type": "compute", "quantity": 2, "unit": "vCPU"},
-					  {"resource_type": "transfer", "quantity": 100, "unit": "GB"}]},
-		{"plan": "bundle-4vcpu", "title": "4 vCPU Bundle", "billing_cycle": "monthly",
-		 "rates": [{"cluster": None, "currency": "INR", "rate": 4800}],
-		 "includes": [{"resource_type": "compute", "quantity": 4, "unit": "vCPU"}]},
+		{
+			"plan": slug, "title": title, "billing_cycle": "monthly",
+			"rates": [{"cluster": None, "currency": "INR", "rate": inr}],
+			"includes": [
+				{"resource_type": "compute", "quantity": vcpu, "unit": "vCPU"},
+				{"resource_type": "transfer", "quantity": transfer, "unit": "GB"},
+			],
+		}
+		for slug, title, vcpu, transfer, inr in PLANS
 	])
 
 
 def _event_log():
-	# Resource with a plan-change history (two active segments) + a cancelled one.
-	events.record_event("demo", "srv-demo-web-1", PLAN, 3200, "INR", "subscribed",
-		cluster=CLUSTER, effective_from="2026-05-01 00:00:00", changed_by="demo@local", push=False)
-	events.record_event("demo", "srv-demo-web-1", "bundle-4vcpu", 4800, "INR", "changed",
-		cluster=CLUSTER, effective_from="2026-06-12 00:00:00", changed_by="demo@local", push=False)
-	events.record_event("demo", "srv-demo-cache-1", PLAN, 3200, "INR", "subscribed",
-		cluster=CLUSTER, effective_from="2026-05-10 00:00:00", changed_by="demo@local", push=False)
-	events.record_event("demo", "srv-demo-cache-1", PLAN, 3200, "INR", "cancelled",
-		cluster=CLUSTER, effective_from="2026-06-05 00:00:00", changed_by="demo@local", push=False)
-	# Mark the closed/older rows synced; leave the latest active one unsynced.
+	for team, cluster, plan, rate, currency, _gb in RESOURCES:
+		resource = f"srv-{team}-1"
+		events.record_event(team, resource, plan, rate, currency, "subscribed",
+			cluster=cluster, effective_from="2025-09-01 00:00:00",
+			changed_by=f"{team}@local", push=False)
+	# acme reprovisioned once (a plan history segment), older row marked synced.
+	events.record_event("acme-corp", "srv-acme-corp-1", "plan-8vcpu", 9360, "INR", "changed",
+		cluster="in-mumbai", effective_from="2026-01-01 00:00:00", changed_by="acme-corp@local", push=False)
 	for name in frappe.get_all("Plan Subscription Log",
-			filters={"resource_id": "srv-demo-cache-1"}, pluck="name"):
+			filters={"resource_id": "srv-acme-corp-1", "event_type": "subscribed"}, pluck="name"):
 		frappe.db.set_value("Plan Subscription Log", name, "synced_to_central", 1)
 
 
 def _meters():
-	# Counter (transfer GB, summed) + gauge (snapshot GB-days, integral).
-	metering.record_counter("srv-demo-web-1", "transfer", "2026-06-01 00:00:00",
-		"2026-06-30 23:59:59", 90, unit="GB")
-	metering.record_counter("srv-demo-web-1", "transfer", "2026-06-01 00:00:00",
-		"2026-06-30 23:59:59", 60, unit="GB")  # running total → 150 GB
-	metering.record_gauge("srv-demo-web-1", "snapshot", "2026-06-01 00:00:00",
-		"2026-06-30 23:59:59", 20, days=3, unit="GB")  # 60 GB-days
+	# Transfer counters feeding the current-month metered overage (qty = 125% of allowance).
+	for team, _cluster, _plan, _rate, _currency, gb in RESOURCES:
+		resource = f"srv-{team}-1"
+		metering.record_counter(resource, "transfer", "2026-06-01 00:00:00",
+			"2026-06-30 23:59:59", round(gb * 1.25), unit="GB")
 
 
 def _tokens():
 	now = frappe.utils.now_datetime()
-	_token("demo", suspend=0, terminate=0,
-		expires_at=frappe.utils.add_to_date(now, hours=24))            # active → running
-	_token("demo-suspended", suspend=1, terminate=0,
-		expires_at=frappe.utils.add_to_date(now, hours=24))            # suspend → stopped
-	_token("demo-expired", suspend=0, terminate=0,
-		expires_at=frappe.utils.add_to_date(now, hours=-1))            # expired → keep running
+	_token("acme-corp", suspend=0, terminate=0, expires_at=frappe.utils.add_to_date(now, hours=24))
+	_token("globex", suspend=0, terminate=0, expires_at=frappe.utils.add_to_date(now, hours=24))
+	_token("cyberdyne", suspend=1, terminate=0, expires_at=frappe.utils.add_to_date(now, hours=24))  # suspended → stopped
+	_token("stark-ind", suspend=0, terminate=0, expires_at=frappe.utils.add_to_date(now, hours=-1))  # expired → keep running
 
 
 def _token(team, suspend, terminate, expires_at):
 	issued_at = frappe.utils.add_to_date(expires_at, hours=-24)
 	payload = {
-		"team": team, "cluster_slices": {CLUSTER: {"max_spend": 50000, "max_resource_count": 50}},
+		"team": team, "cluster_slices": {"in-mumbai": {"max_spend": 1000000, "max_resource_count": 500}},
 		"allowed_plans": [], "allowed_resource_types": [],
 		"suspend": suspend, "terminate": terminate,
 		"issued_at": issued_at.isoformat(), "expires_at": expires_at.isoformat(),
@@ -104,7 +121,7 @@ def _token(team, suspend, terminate, expires_at):
 
 
 def _sync_logs():
-	for direction, status, count in (("push", "success", 4), ("push", "success", 1), ("push", "failed", 2)):
+	for direction, status, count in (("push", "success", 9), ("push", "success", 6), ("push", "failed", 2)):
 		frappe.get_doc({
 			"doctype": "Sync Log", "direction": direction, "status": status,
 			"endpoint": "/api/method/press_billing.sync.receive_usage_events",
@@ -114,9 +131,6 @@ def _sync_logs():
 
 
 def _wipe():
-	for dt in ("Plan Subscription Log", "Usage Meter", "Sync Log"):
+	for dt in ("Plan Subscription Log", "Usage Meter", "Sync Log", "Plan Cache", "Entitlement Token"):
 		frappe.db.delete(dt)
-	for team in ("demo", "demo-suspended", "demo-expired"):
-		if frappe.db.exists("Entitlement Token", team):
-			frappe.delete_doc("Entitlement Token", team, force=True)
 	frappe.db.commit()

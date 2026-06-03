@@ -22,7 +22,9 @@ class MeteringTestBase(IntegrationTestCase):
 		self._purge()
 
 	def _purge(self):
-		frappe.db.delete("Usage Meter", {"resource_id": RESOURCE})
+		# Isolate from any other Usage Meter rows (e.g. demo-seed data) — the push
+		# tests scan ALL unsynced meters, so they must start from a clean slate.
+		frappe.db.delete("Usage Meter")
 		frappe.db.commit()
 
 

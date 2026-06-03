@@ -229,3 +229,7 @@ scheduler_events = {
 # 	"Logging DocType Name": 30  # days to retain logs
 # }
 
+# Cluster operator SPA: deep links under /cluster/* served by the shell.
+website_route_rules = [
+	{"from_route": "/cluster/<path:app_path>", "to_route": "cluster"},
+]

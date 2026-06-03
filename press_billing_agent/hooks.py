@@ -148,6 +148,7 @@ scheduler_events = {
 	# prune Sync Log rows older than the retention window (~3 months default).
 	"daily": [
 		"press_billing_agent.sync.push_unsynced_events",
+		"press_billing_agent.sync.push_unsynced_meters",
 		"press_billing_agent.sync.cleanup_sync_logs",
 	],
 }

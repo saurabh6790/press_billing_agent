@@ -15,6 +15,19 @@ import frappe
 import requests
 
 RECEIVE_USAGE_EVENTS_PATH = "/api/method/press_billing.sync.receive_usage_events"
+RECEIVE_METER_ROLLUPS_PATH = "/api/method/press_billing.sync.receive_meter_rollups"
+
+_METER_FIELDS = (
+	"resource_id",
+	"resource_type",
+	"meter_type",
+	"period_start",
+	"period_end",
+	"quantity",
+	"unit",
+	"status",
+	"idempotency_key",
+)
 
 # Sync Log is an operational audit trail, not source-of-truth — it is pruned on a
 # rolling window. The window is configurable (site config `sync_log_retention_days`);
@@ -143,6 +156,53 @@ def push_unsynced_events(swallow: bool = False) -> dict:
 
 	_log_sync("success", len(acknowledged), endpoint=url)
 	return {"pushed": len(events), "acknowledged": acknowledged}
+
+
+def push_unsynced_meters(swallow: bool = False) -> dict:
+	"""Push every unacknowledged Usage Meter rollup to Central; mark synced on ack.
+
+	Idempotent: each rollup carries a stable `idempotency_key` (resource, meter,
+	period), so Central REPLACES the period figure on a re-push rather than
+	adding — a catch-up after an Agent outage never double-counts.
+	"""
+	rows = frappe.get_all(
+		"Usage Meter",
+		filters={"synced_to_central": 0},
+		fields=list(_METER_FIELDS),
+		order_by="creation asc",
+	)
+	if not rows:
+		return {"pushed": 0, "acknowledged": []}
+
+	meters = []
+	for row in rows:
+		meter = dict(row)
+		for key in ("period_start", "period_end"):
+			if meter.get(key):
+				meter[key] = str(meter[key])
+		meters.append(meter)
+
+	central_url = (frappe.conf.get("central_url") or "").rstrip("/")
+	url = central_url + RECEIVE_METER_ROLLUPS_PATH
+	try:
+		response = requests.post(
+			url=url, json={"meters": meters}, headers=_central_headers(), timeout=30
+		)
+		response.raise_for_status()
+		acknowledged = (response.json().get("message") or {}).get("acknowledged", [])
+	except Exception as e:
+		_log_sync("failed", len(meters), error=str(e), endpoint=url)
+		if swallow:
+			return {"pushed": len(meters), "acknowledged": [], "error": str(e)}
+		raise
+
+	for key in acknowledged:
+		name = frappe.db.get_value("Usage Meter", {"idempotency_key": key}, "name")
+		if name:
+			frappe.db.set_value("Usage Meter", name, "synced_to_central", 1)
+
+	_log_sync("success", len(acknowledged), endpoint=url)
+	return {"pushed": len(meters), "acknowledged": acknowledged}
 
 
 def cleanup_sync_logs(retention_days: int | None = None) -> dict:

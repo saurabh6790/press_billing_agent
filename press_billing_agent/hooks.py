@@ -143,23 +143,14 @@ app_license = "mit"
 # Scheduled Tasks
 # ---------------
 
-# scheduler_events = {
-# 	"all": [
-# 		"press_billing_agent.tasks.all"
-# 	],
-# 	"daily": [
-# 		"press_billing_agent.tasks.daily"
-# 	],
-# 	"hourly": [
-# 		"press_billing_agent.tasks.hourly"
-# 	],
-# 	"weekly": [
-# 		"press_billing_agent.tasks.weekly"
-# 	],
-# 	"monthly": [
-# 		"press_billing_agent.tasks.monthly"
-# 	],
-# }
+scheduler_events = {
+	# Daily catch-up: re-push anything Central has not yet acknowledged, then
+	# prune Sync Log rows older than the retention window (~3 months default).
+	"daily": [
+		"press_billing_agent.sync.push_unsynced_events",
+		"press_billing_agent.sync.cleanup_sync_logs",
+	],
+}
 
 # Testing
 # -------

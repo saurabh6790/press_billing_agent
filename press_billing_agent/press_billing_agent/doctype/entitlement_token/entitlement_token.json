@@ -10,6 +10,7 @@
  "field_order": [
   "team",
   "suspend",
+  "terminate",
   "verified",
   "column_break_meta",
   "issued_at",
@@ -33,6 +34,14 @@
    "fieldtype": "Check",
    "in_list_view": 1,
    "label": "Suspend",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "terminate",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Terminate",
    "read_only": 1
   },
   {

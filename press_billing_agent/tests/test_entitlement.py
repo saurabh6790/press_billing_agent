@@ -9,7 +9,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from frappe.tests import IntegrationTestCase
 
-from press_billing_agent.entitlement import can_provision, receive_token
+from press_billing_agent.entitlement import can_provision, enforcement_state, receive_token
 
 TEAM = "team-ent"
 
@@ -27,7 +27,7 @@ def sign(private_key, payload):
 	return base64.b64encode(private_key.sign(message)).decode()
 
 
-def token_payload(expires_in_hours=24, suspend=0, slices=None, plans=None, rtypes=None):
+def token_payload(expires_in_hours=24, suspend=0, terminate=0, slices=None, plans=None, rtypes=None):
 	now = frappe.utils.now_datetime()
 	return {
 		"team": TEAM,
@@ -35,6 +35,7 @@ def token_payload(expires_in_hours=24, suspend=0, slices=None, plans=None, rtype
 		"allowed_plans": plans or [],
 		"allowed_resource_types": rtypes or [],
 		"suspend": suspend,
+		"terminate": terminate,
 		"issued_at": now.isoformat(),
 		"expires_at": frappe.utils.add_to_date(now, hours=expires_in_hours).isoformat(),
 	}
@@ -53,6 +54,7 @@ def store_token(payload):
 			"issued_at": payload["issued_at"],
 			"expires_at": payload["expires_at"],
 			"suspend": payload["suspend"],
+			"terminate": payload.get("terminate", 0),
 			"verified": 1,
 		}
 	).insert(ignore_permissions=True)
@@ -119,3 +121,32 @@ class TestCanProvision(IntegrationTestCase):
 		if frappe.db.exists("Entitlement Token", TEAM):
 			frappe.delete_doc("Entitlement Token", TEAM, force=True)
 		self.assertFalse(can_provision(TEAM, "ap-south-1", requested_spend=1))
+
+
+class TestEnforcementState(IntegrationTestCase):
+	"""enforcement_state decides what to do with RUNNING resources (#14) — distinct
+	from can_provision, which gates new ones."""
+
+	def setUp(self):
+		if frappe.db.exists("Entitlement Token", TEAM):
+			frappe.delete_doc("Entitlement Token", TEAM, force=True)
+
+	def test_normal_token_keeps_running(self):
+		store_token(token_payload())
+		self.assertEqual(enforcement_state(TEAM), "running")
+
+	def test_suspend_directive_stops(self):
+		store_token(token_payload(suspend=1))
+		self.assertEqual(enforcement_state(TEAM), "stopped")
+
+	def test_terminate_directive_terminates(self):
+		store_token(token_payload(suspend=1, terminate=1))
+		self.assertEqual(enforcement_state(TEAM), "terminated")
+
+	def test_expired_token_keeps_running_not_stopped(self):
+		# Central unreachable (stale token) must NOT stop a customer's resources.
+		store_token(token_payload(expires_in_hours=-1, suspend=1))
+		self.assertEqual(enforcement_state(TEAM), "running")
+
+	def test_no_token_keeps_running(self):
+		self.assertEqual(enforcement_state(TEAM), "running")

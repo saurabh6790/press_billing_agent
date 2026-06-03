@@ -28,6 +28,7 @@ def receive_token(team: str, payload, signature: str) -> dict:
 		"issued_at": payload.get("issued_at"),
 		"expires_at": payload.get("expires_at"),
 		"suspend": 1 if payload.get("suspend") else 0,
+		"terminate": 1 if payload.get("terminate") else 0,
 		"verified": 1,
 	}
 	if frappe.db.exists("Entitlement Token", team):
@@ -89,3 +90,32 @@ def can_provision(
 		return False
 
 	return True
+
+
+def enforcement_state(team: str, now=None) -> str:
+	"""What the cluster should DO with a team's *running* resources right now.
+
+	Distinct from can_provision (which gates new provisions). Driven only by a
+	deliberate Central directive on the cached token:
+
+	- `terminate` flag  -> "terminated"  (after the suspend window)
+	- `suspend` flag    -> "stopped"     (power-off, data preserved)
+	- otherwise         -> "running"
+
+	Crucially, an *expired* token (Central unreachable, no refresh) yields
+	"running" — we never stop a customer's resources for our own outage; only a
+	live, deliberate directive does.
+	"""
+	if not frappe.db.exists("Entitlement Token", team):
+		return "running"
+
+	token = frappe.get_doc("Entitlement Token", team)
+	now = frappe.utils.get_datetime(now or frappe.utils.now_datetime())
+	if token.expires_at and frappe.utils.get_datetime(token.expires_at) < now:
+		return "running"  # stale directive is not enforced — keep running
+
+	if token.terminate:
+		return "terminated"
+	if token.suspend:
+		return "stopped"
+	return "running"

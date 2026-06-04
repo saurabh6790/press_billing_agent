@@ -10,16 +10,17 @@ app_license = "mit"
 
 # required_apps = []
 
-# Each item in the list will be shown as an app in the apps page
-# add_to_apps_screen = [
-# 	{
-# 		"name": "press_billing_agent",
-# 		"logo": "/assets/press_billing_agent/logo.png",
-# 		"title": "Press Billing Agent",
-# 		"route": "/press_billing_agent",
-# 		"has_permission": "press_billing_agent.api.permission.has_app_permission"
-# 	}
-# ]
+# Each item in the list will be shown as an app in the apps page. Without this
+# hook the app (and its Workspace) never appears on the /apps grid — get_apps()
+# skips any app that doesn't register here. No `logo` → letter-avatar tile; no
+# `has_permission` (a missing callable would make get_apps drop the app).
+add_to_apps_screen = [
+	{
+		"name": "press_billing_agent",
+		"title": "Billing Agent",
+		"route": "/app/billing-agent",
+	}
+]
 
 # Includes in <head>
 # ------------------

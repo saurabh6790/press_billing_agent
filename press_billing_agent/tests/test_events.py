@@ -100,7 +100,7 @@ class TestPushUnsyncedEvents(EventTestBase):
 
 		self.assertEqual(mock_post.call_count, 1)
 		_, kwargs = mock_post.call_args
-		self.assertIn("press_billing.sync.receive_usage_events", kwargs["url"])
+		self.assertIn("central.billing.platform.sync.receive_usage_events", kwargs["url"])
 		sent = kwargs["json"]["events"][0]
 		self.assertEqual(sent["event_id"], name)
 		self.assertEqual(sent["resource_id"], RESOURCE)

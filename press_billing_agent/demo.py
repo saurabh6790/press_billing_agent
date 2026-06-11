@@ -124,7 +124,7 @@ def _sync_logs():
 	for direction, status, count in (("push", "success", 9), ("push", "success", 6), ("push", "failed", 2)):
 		frappe.get_doc({
 			"doctype": "Sync Log", "direction": direction, "status": status,
-			"endpoint": "/api/method/press_billing.sync.receive_usage_events",
+			"endpoint": "/api/method/central.billing.platform.sync.receive_usage_events",
 			"event_count": count, "synced_at": frappe.utils.now_datetime(),
 			"error": "Connection timed out" if status == "failed" else None,
 		}).insert(ignore_permissions=True)

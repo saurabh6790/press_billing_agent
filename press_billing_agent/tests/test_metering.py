@@ -67,7 +67,7 @@ class TestMeterPush(MeteringTestBase):
 		result = sync.push_unsynced_meters()
 
 		_, kwargs = mock_post.call_args
-		self.assertIn("press_billing.sync.receive_meter_rollups", kwargs["url"])
+		self.assertIn("central.billing.platform.sync.receive_meter_rollups", kwargs["url"])
 		sent = kwargs["json"]["meters"][0]
 		self.assertEqual(sent["idempotency_key"], key)
 		self.assertEqual(sent["quantity"], 50)

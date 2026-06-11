@@ -14,8 +14,8 @@ import json
 import frappe
 import requests
 
-RECEIVE_USAGE_EVENTS_PATH = "/api/method/press_billing.sync.receive_usage_events"
-RECEIVE_METER_ROLLUPS_PATH = "/api/method/press_billing.sync.receive_meter_rollups"
+RECEIVE_USAGE_EVENTS_PATH = "/api/method/central.billing.platform.sync.receive_usage_events"
+RECEIVE_METER_ROLLUPS_PATH = "/api/method/central.billing.platform.sync.receive_meter_rollups"
 
 _METER_FIELDS = (
 	"resource_id",
